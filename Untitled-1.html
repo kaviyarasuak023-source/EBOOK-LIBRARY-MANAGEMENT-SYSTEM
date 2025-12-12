@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>E-Book Library Management System</title>
+<style>
+:root {
+  --bg:#0d1117;
+  --card:#161b22;
+  --accent:#2f81f7;
+  --text:#fff;
+  --muted:#aaa;
+}
+*{box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+body{margin:0;background:var(--bg);color:var(--text)}
+h1,h2,h3{color:var(--accent)}
+.container{max-width:1000px;margin:auto;padding:20px}
+input,button,textarea{width:100%;padding:10px;margin:5px 0;border-radius:8px;border:none}
+button{background:var(--accent);color:#fff;cursor:pointer;font-weight:600}
+button:hover{opacity:.9}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:15px}
+.card{background:var(--card);padding:10px;border-radius:10px;box-shadow:0 0 8px #0003;text-align:center;transition:.3s}
+.card:hover{transform:translateY(-5px);box-shadow:0 0 15px #0005}
+.card img{width:100%;height:200px;object-fit:cover;border-radius:8px}
+#library,#adminPanel{display:none}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+textarea{height:100px}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- LOGIN / REGISTER PAGE -->
+<div id="loginPage" class="container">
+  <h1>📚 E-Book Library Login</h1>
+  <input id="username" placeholder="Username">
+  <input id="password" type="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+  <p id="toggleMode" style="cursor:pointer;color:var(--accent)" onclick="toggleMode()">New user? Register here</p>
+  <small>Admin panel use panna: username = <b>admin</b>, password unakku venumna set pannu.</small>
+</div>
+
+<!-- LIBRARY PAGE -->
+<div id="library" class="container">
+  <div class="topbar">
+    <h2>📘 Library</h2>
+    <div id="userInfo"></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <input id="searchBox" placeholder="Search book..." oninput="searchBooks(this.value)">
+  <div class="grid" id="bookGrid"></div>
+
+  <h3>💬 Send Message to Admin</h3>
+  <textarea id="userMessage" placeholder="Type feedback or book request..."></textarea>
+  <button onclick="sendMessage()">Send</button>
+  <div id="msgStatus"></div>
+
+  <h3>📖 My Reading History</h3>
+  <ul id="historyList"></ul>
+
+  <!-- ADMIN PANEL -->
+  <div id="adminPanel">
+    <h3>🛠 Admin Panel</h3>
+    <input id="newTitle" placeholder="Book Title">
+    <input id="newAuthor" placeholder="Author">
+    <input id="newLink" placeholder="E-Book URL (PDF or Web)">
+    <button onclick="addBook()">Add Book</button>
+    <h4>📨 User Messages</h4>
+    <ul id="adminMsgs"></ul>
+  </div>
+</div>
+
+<script>
+let mode = 'login'; // login or register
+
+function toggleMode(){
+  mode = (mode === 'login') ? 'register' : 'login';
+  document.querySelector('h1').textContent =
+    mode === 'login' ? '📚 E-Book Library Login' : '📝 Register New User';
+  document.getElementById('toggleMode').textContent =
+    mode === 'login' ? 'New user? Register here' : 'Already have account? Login here';
+}
+
+function login(){
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value.trim();
+  if(!u || !p){
+    alert('Enter username & password');
+    return;
+  }
+
+  let users = JSON.parse(localStorage.getItem('users') || '[]');
+
+  if(mode === 'register'){
+    if(users.find(x => x.username === u)){
+      alert('User already exists!');
+      return;
+    }
+    const newUser = {
+      id: 'USER-' + Date.now(),
+      username: u,
+      password: p
+    };
+    users.push(newUser);
+    localStorage.setItem('users', JSON.stringify(users));
+    alert('✅ Registered! Now login with same details.');
+    mode = 'login';
+    document.querySelector('h1').textContent = '📚 E-Book Library Login';
+    document.getElementById('toggleMode').textContent = 'New user? Register here';
+    return;
+  }
+
+  const user = users.find(x => x.username === u && x.password === p);
+  if(!user){
+    alert('Invalid login');
+    return;
+  }
+
+  localStorage.setItem('currentUser', JSON.stringify(user));
+  showLibrary();
+}
+
+function logout(){
+  localStorage.removeItem('currentUser');
+  location.reload();
+}
+
+function showLibrary(){
+  document.getElementById('loginPage').style.display = 'none';
+  document.getElementById('library').style.display = 'block';
+
+  const user = JSON.parse(localStorage.getItem('currentUser'));
+  document.getElementById('userInfo').textContent =
+    Welcome ${user.username} (${user.id});
+
+  if(user.username === 'admin'){
+    document.getElementById('adminPanel').style.display = 'block';
+  }
+
+  loadBooks();
+  loadHistory();
+  if(user.username === 'admin') loadMessages();
+}
+
+// Default books (you can add more)
+function baseBooks(){
+  return [
+    {
+      id:'BOOK-1',
+      title:'Pride and Prejudice',
+      author:'Jane Austen',
+      file:'https://www.gutenberg.org/files/1342/1342-h/1342-h.htm'
+    },
+    {
+      id:'BOOK-2',
+      title:'The Adventures of Sherlock Holmes',
+      author:'Arthur Conan Doyle',
+      file:'https://www.gutenberg.org/files/1661/1661-h/1661-h.htm'
+    },
+    {
+      id:'BOOK-3',
+      title:'Frankenstein',
+      author:'Mary Shelley',
+      file:'https://www.gutenberg.org/files/84/84-h/84-h.htm'
+    },
+    {
+      id:'BOOK-4',
+      title:'A Tale of Two Cities',
+      author:'Charles Dickens',
+      file:'https://www.gutenberg.org/files/98/98-h/98-h.htm'
+    }
+  ];
+}
+
+function loadBooks(){
+  let books = JSON.parse(localStorage.getItem('ebookList') || 'null');
+  if(!books){
+    const base = baseBooks();
+    books = base.map((b, i) => ({
+      ...b,
+      cover: https://picsum.photos/seed/${i+1}/200/300
+    }));
+    localStorage.setItem('ebookList', JSON.stringify(books));
+  }
+  displayBooks(books);
+}
+
+function displayBooks(list){
+  const grid = document.getElementById('bookGrid');
+  grid.innerHTML = '';
+  list.forEach(b => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <img src="${b.cover}" alt="${b.title}">
+      <h4>${b.title}</h4>
+      <p>${b.author}</p>
+      <button onclick="openBook('${b.id}')">Read</button>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function searchBooks(q){
+  const books = JSON.parse(localStorage.getItem('ebookList') || '[]');
+  const res = books.filter(b =>
+    b.title.toLowerCase().includes(q.toLowerCase()) ||
+    b.author.toLowerCase().includes(q.toLowerCase())
+  );
+  displayBooks(res);
+}
+
+// ⭐ IMPORTANT: Here we open book in NEW TAB
+function openBook(bookId){
+  const books = JSON.parse(localStorage.getItem('ebookList') || '[]');
+  const book = books.find(b => b.id === bookId);
+  if(!book){
+    alert('Book not found!');
+    return;
+  }
+
+  // Open book link in new browser tab
+  window.open(book.file, '_blank');
+
+  // Save reading history
+  const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+  if(user){
+    const hist = JSON.parse(localStorage.getItem('history') || '[]');
+    hist.push({
+      userId: user.id,
+      book: book.title,
+      time: new Date().toLocaleString()
+    });
+    localStorage.setItem('history', JSON.stringify(hist));
+    loadHistory();
+  }
+}
+
+function loadHistory(){
+  const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+  if(!user) return;
+  const all = JSON.parse(localStorage.getItem('history') || '[]');
+  const my = all.filter(x => x.userId === user.id);
+  const ul = document.getElementById('historyList');
+  ul.innerHTML = my.map(x => <li>${x.book} - ${x.time}</li>).join('');
+}
+
+function sendMessage(){
+  const msgBox = document.getElementById('userMessage');
+  const msg = msgBox.value.trim();
+  if(!msg) return;
+  const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+  if(!user) return;
+
+  const all = JSON.parse(localStorage.getItem('messages') || '[]');
+  all.push({
+    userId: user.id,
+    username: user.username,
+    message: msg,
+    time: new Date().toLocaleString()
+  });
+  localStorage.setItem('messages', JSON.stringify(all));
+  msgBox.value = '';
+  document.getElementById('msgStatus').textContent = '✅ Message Sent!';
+
+  if(user.username === 'admin') loadMessages();
+}
+
+function loadMessages(){
+  const all = JSON.parse(localStorage.getItem('messages') || '[]');
+  const ul = document.getElementById('adminMsgs');
+  ul.innerHTML = all.map(m =>
+    <li><b>${m.username}:</b> ${m.message} (${m.time})</li>
+  ).join('');
+}
+
+function addBook(){
+  const t = document.getElementById('newTitle').value.trim();
+  const a = document.getElementById('newAuthor').value.trim();
+  const f = document.getElementById('newLink').value.trim();
+  if(!t || !a || !f){
+    alert('Fill all fields');
+    return;
+  }
+
+  const list = JSON.parse(localStorage.getItem('ebookList') || '[]');
+  list.push({
+    id: 'BOOK-' + Date.now(),
+    title: t,
+    author: a,
+    file: f,
+    cover: https://picsum.photos/seed/${encodeURIComponent(t)}/200/300
+  });
+  localStorage.setItem('ebookList', JSON.stringify(list));
+  document.getElementById('newTitle').value = '';
+  document.getElementById('newAuthor').value = '';
+  document.getElementById('newLink').value = '';
+  loadBooks();
+  alert('✅ Book Added!');
+}
+
+// If already logged in, directly show library
+if(localStorage.getItem('currentUser')){
+  showLibrary();
+}
+</script>
+</body>
+</html>
